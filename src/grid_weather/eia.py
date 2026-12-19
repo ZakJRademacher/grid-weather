@@ -56,7 +56,9 @@ def _params(start: str, end: str, offset: int, length: int) -> list[tuple[str, s
 
 def http_get(url: str) -> bytes:
     try:
-        with urlopen(Request(url, headers={"User-Agent": "grid-weather/0.1"}), timeout=60) as r:
+        # No custom User-Agent: EIA's edge refuses client names it doesn't know (403),
+        # but accepts the standard library's own.
+        with urlopen(Request(url), timeout=60) as r:
             return r.read()
     except Exception as e:  # re-raised without the URL, which holds the key
         raise IngestError(f"request failed: {type(e).__name__}: {getattr(e, 'reason', '')}") from None
