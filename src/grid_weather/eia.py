@@ -6,28 +6,19 @@ manifest with a SHA-256 for each page. Nothing here cleans, fills or drops data.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
-import shutil
 import sys
-import tempfile
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+
+from .rawstore import Get, IngestError, RawWriter, http_get, read_verified
 
 ENDPOINT = "https://api.eia.gov/v2/electricity/rto/region-data/data/"
 PAGE_SIZE = 5000  # the most rows the API returns per request
 HOUR = "%Y-%m-%dT%H"
-
-Get = Callable[[str], bytes]
-
-
-class IngestError(Exception):
-    """The fetch or the stored copy can't be trusted. Messages never contain the API key."""
 
 
 def window(start: date, days: int) -> tuple[str, str]:
@@ -54,16 +45,6 @@ def _params(start: str, end: str, offset: int, length: int) -> list[tuple[str, s
     ]
 
 
-def http_get(url: str) -> bytes:
-    try:
-        # No custom User-Agent: EIA's edge refuses client names it doesn't know (403),
-        # but accepts the standard library's own.
-        with urlopen(Request(url), timeout=60) as r:
-            return r.read()
-    except Exception as e:  # re-raised without the URL, which holds the key
-        raise IngestError(f"request failed: {type(e).__name__}: {getattr(e, 'reason', '')}") from None
-
-
 def fetch_demand(
     start: date,
     days: int,
@@ -79,11 +60,8 @@ def fetch_demand(
     """
     start_s, end_s = window(start, days)
     fetched_at = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
-    raw_root = Path(raw_root)
-    raw_root.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(dir=raw_root, prefix=".partial-"))
-    try:
-        pages, offset, total = [], 0, None
+    with RawWriter(raw_root, entries_key="pages") as w:
+        offset, total = 0, None
         while total is None or offset < total:
             params = _params(start_s, end_s, offset, page_size)
             body = get(ENDPOINT + "?" + urlencode([("api_key", api_key)] + params))
@@ -94,33 +72,24 @@ def fetch_demand(
                 raise IngestError(f"unexpected answer from the API at offset {offset}") from None
             if not rows:
                 break
-            name = f"page-{len(pages):04d}.json"
-            (tmp / name).write_bytes(body)
-            pages.append(
-                {"file": name, "sha256": hashlib.sha256(body).hexdigest(), "rows": len(rows), "offset": offset}
-            )
+            w.add(f"page-{len(w.entries):04d}.json", body, rows=len(rows), offset=offset)
             offset += len(rows)
         if offset != total:
             raise IngestError(f"fetched {offset} rows but the API reported {total}")
-        manifest = {
-            "source": "U.S. Energy Information Administration, Hourly Electric Grid Monitor",
-            "endpoint": ENDPOINT,
-            "query": dict(_params(start_s, end_s, 0, page_size)[:-2]),  # no key, no paging
-            "start": start_s,
-            "end": end_s,
-            "timezone": "UTC",
-            "fetched_at_utc": fetched_at,
-            "total_reported": total,
-            "rows_fetched": offset,
-            "pages": pages,
-        }
-        (tmp / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-        final = raw_root / f"demand_{start_s}_{end_s}_{fetched_at}"
-        os.rename(tmp, final)
-        return final
-    except BaseException:
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise
+        return w.commit(
+            f"demand_{start_s}_{end_s}_{fetched_at}",
+            {
+                "source": "U.S. Energy Information Administration, Hourly Electric Grid Monitor",
+                "endpoint": ENDPOINT,
+                "query": dict(_params(start_s, end_s, 0, page_size)[:-2]),  # no key, no paging
+                "start": start_s,
+                "end": end_s,
+                "timezone": "UTC",
+                "fetched_at_utc": fetched_at,
+                "total_reported": total,
+                "rows_fetched": offset,
+            },
+        )
 
 
 def load_run(run_dir: Path) -> list[dict]:
@@ -128,13 +97,9 @@ def load_run(run_dir: Path) -> list[dict]:
 
     Each row gains source_page and source_index, so it can be traced to where it came from.
     """
-    run_dir = Path(run_dir)
-    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    manifest, pages = read_verified(run_dir, entries_key="pages")
     rows: list[dict] = []
-    for page in manifest["pages"]:
-        body = (run_dir / page["file"]).read_bytes()
-        if hashlib.sha256(body).hexdigest() != page["sha256"]:
-            raise IngestError(f"{page['file']} has changed since it was fetched")
+    for page, body in pages:
         for i, row in enumerate(json.loads(body)["response"]["data"]):
             rows.append({**row, "source_page": page["file"], "source_index": i})
     if len(rows) != manifest["rows_fetched"]:
