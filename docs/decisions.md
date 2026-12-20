@@ -16,4 +16,9 @@ Short reasons for the choices that shape this project.
 - **A station with no file is recorded, not skipped.** Stations open and close. The manifest lists every station asked for and every one NOAA had nothing for, and the summary shows such a station as a week with no readings.
 - **One storage module for every source.** EIA and NOAA both land through the same code, so "complete or absent" and "refuse a changed file" are guaranteed once, not re-implemented per source.
 - **A downloaded file must look like what it claims to be.** A parquet file starts and ends with the bytes `PAR1`. Checking that stops an error page being stored as if it were data.
+- **Cleaning rules are written before they run** (see `METHOD.md`). A rule chosen after seeing the result can be bent to fit it. The tests use numbers worked out by hand from the rules.
+- **Weather gaps of up to 3 hours are filled and marked; demand is never filled.** Temperature is an input that changes slowly, so a short straight-line fill is a fair estimate and every filled hour is flagged. Demand is the thing being explained; estimating it would mean partly explaining my own guess.
+- **A reading counts towards the nearest hour, and the routine airport report wins.** Airports report at about 53 minutes past, and that report is meant to describe the coming hour. Preferring one report type keeps the series consistent instead of mixing instruments and schedules.
+- **Quality codes are an allow-list.** Only codes NOAA documents as passed or validator-corrected are accepted. A code I don't recognise is rejected and counted, so a new code can't slip bad data through.
+- **The national total is checked three ways.** EIA's lower-48 figure, its regional totals and the individual balancing authorities are published separately. If my loading or labelling were wrong, they would stop agreeing.
 - **One timeline screen, not a map.** The interface stays restrained so the effort goes into the pipeline underneath.

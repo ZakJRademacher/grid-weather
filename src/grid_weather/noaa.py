@@ -84,15 +84,18 @@ def fetch_observations(
         )
 
 
-def load_temperatures(run_dir: Path, start: date, days: int) -> list[dict]:
+def load_temperatures(run_dir: Path, start: date, days: int, pad_hours: int = 0) -> list[dict]:
     """Every row in the period from every stored station file, checked against its fingerprint.
 
     Rows with no temperature are kept. source_file and source_row say where each row came from.
+    pad_hours widens the period at both ends, for cleaning that needs readings just outside it.
     """
     run_dir = Path(run_dir)
     manifest, files = read_verified(run_dir)
-    lo = start.isoformat()
-    hi = (start + timedelta(days=days)).isoformat()
+    first = datetime(start.year, start.month, start.day)
+    pad = timedelta(hours=pad_hours)
+    lo = (first - pad).strftime("%Y-%m-%dT%H:%M:%S")
+    hi = (first + timedelta(days=days) + pad).strftime("%Y-%m-%dT%H:%M:%S")
     con = duckdb.connect()
     rows: list[dict] = []
     try:
