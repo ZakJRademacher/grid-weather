@@ -128,3 +128,78 @@ The report also compares three routes to the same national demand figure, hour b
 EIA's lower-48 total, the sum of its 13 regional totals, and the sum of the balancing
 authorities. It reports the totals and the largest hourly gap. It sets no pass mark: the
 gaps were first seen on real data, so any threshold chosen now would be fitted to them.
+
+## Analysis rules (written 2026-12-21, before any demand was set against temperature)
+
+What had been seen when these were written: row counts, totals, the number of zero or
+negative demand hours, and that one small area has spikes over five times its median. No
+plot, slope or correlation of demand against temperature had been looked at.
+
+### The measure
+
+Demand rises when it is cold and when it is hot, so one straight line through it would hide
+both effects. Each balancing authority gets two numbers:
+
+- **heating response**: how much average demand (MW) rises for each degree C the day runs
+  colder than 18 C;
+- **cooling response**: the same for each degree C warmer than 18 C.
+
+18 C is the usual base for heating and cooling degree days (65 F). It is fixed for every
+area, not fitted, so it cannot be tuned to the data.
+
+1. **Days, not hours.** A day runs from 08:00 UTC to 07:59 UTC, which is between midnight
+   and 4 a.m. local time everywhere in the lower 48, so no time-zone table is needed and a
+   day is never split at its peak. Buildings also respond to cold and heat over hours, which
+   an hour-by-hour fit would miss.
+2. For each usable hour, cold = max(0, 18 - T) and heat = max(0, T - 18). A day's demand,
+   cold and heat are the means over its usable hours. Degrees are taken hourly first, so a
+   day with a cold night and a hot afternoon counts as both.
+3. **Like with like.** Each day is compared only with the same weekday in the same calendar
+   month: demand, cold and heat each have their month-and-weekday mean subtracted. Weekly
+   routine and slow seasonal change (daylight, holidays, irrigation) then cannot pass as a
+   temperature effect. What is left is weather: this Tuesday against other Tuesdays this month.
+4. The two responses are the least-squares slopes of demand on cold and heat together, from
+   those differences. With S_ab the sum of products of the differences and
+   D = S_hh x S_cc - S_hc^2: heating = (S_cc x S_hy - S_hc x S_cy) / D and
+   cooling = (S_hh x S_cy - S_hc x S_hy) / D. Negative slopes are reported as found.
+5. Each response is also given as a percentage of the area's median demand per degree, so a
+   large grid and a small one can be compared.
+
+### What is left out, and when nothing is reported
+
+An hour is usable only if all of these hold. Excluded hours are counted by reason; the
+hourly tables are not changed.
+
+- demand status is observed and demand is above zero;
+- demand is between 0.2 and 5 times the area's median positive demand for the year;
+- the temperature is not missing and at least 80% of the area's population weight reported.
+
+A day needs at least 20 usable hours. An area is **not measured** with fewer than 292 usable
+days (80% of a year). One response is not measured if fewer than 20 days average at least
+1 degree of that kind, or the year's total is under 100 degree-days.
+
+### How sure
+
+Hourly and daily errors run in streaks, so textbook error bars would be far too narrow and
+none are given. Instead the fit is repeated twelve times, each leaving out one calendar
+month, and the lowest and highest slope are reported with whether the sign ever flips.
+
+### Checks on the method
+
+- **Planted answer.** Made-up demand built from known responses plus weekday and month
+  effects must give those responses back.
+- **Placebo.** Temperature days are shuffled among the same weekday in the same month, 200
+  times with a fixed seed. If the real slope sits inside the range the shuffles give, the
+  method is finding pattern in noise and the slope is marked as not distinguishable.
+- **Hold-out.** Days 15 to 21 of every month are set aside. The fit on the rest predicts
+  them, and its mean absolute error is compared with predicting from the calendar alone.
+- **Sensitivity.** Base temperature 16 C and 20 C; weekday-only comparison (no month); and
+  no spike rule. These are reported beside the main figures, never swapped in for them.
+
+### What this cannot show
+
+- Up to five cities stand for an area, by dry-bulb temperature only: no humidity, wind or sun.
+- One year. A mild winter or summer gives a weak or unmeasured response.
+- Rooftop solar lowers measured demand on hot sunny days, which understates cooling.
+- A straight line each side of 18 C understates extreme cold and heat.
+- These are associations in one year of history, not forecasts.
