@@ -112,6 +112,24 @@ disagreed on where their utility sat in 2025 and I found no source to settle it,
 left out. WAUW is rural eastern Montana; none of its three anchor towns has an eligible
 station within 60 km, so it has demand but no temperature, and the join says so.
 
+**Amendment, 2026-12-21 (third). Made AFTER seeing analysis results**, so it is the one
+rule here that was not written blind. The first analysis left New York (NYIS) unmeasured:
+New York City, 91% of that area's weight, was matched to a downtown heliport station whose
+temperature was missing for 1,666 hours of 2025. The station passed the "reports all through
+the year" rule because that rule counts observations of any kind, and a station can keep
+reporting wind and pressure while its thermometer is out. The rule now also requires
+temperature itself:
+
+- after cleaning, a matched station with no temperature for more than 5% of the hours in the
+  period is rejected, and its cities go to the next nearest eligible station within 60 km;
+- this repeats until no matched station fails, and the rejected stations are listed in the
+  report with their missing hours.
+
+The test uses weather only; demand plays no part in which station is chosen. 5% is a round
+number picked after seeing the list of gappy stations, three of which exceed it (New York's
+heliport, one near Phoenix, one near Longmont). Both sets of results, before and after this
+change, are kept in `docs/RESULTS.md` so the effect of the change can be seen.
+
 Why population weights: electricity demand follows people. Why one half: with less than half
 of an area's population represented, the average describes the wrong place.
 

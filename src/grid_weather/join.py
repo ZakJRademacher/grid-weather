@@ -97,6 +97,45 @@ def join_demand(ba_temps: list[dict], demand: list[dict], start: date, days: int
     return rows, report
 
 
+MAX_MISSING_SHARE = 0.05  # a matched station may lack temperature for at most this share of hours
+
+
+def gappy_stations(weather_report: dict, hours: int, max_share: float = MAX_MISSING_SHARE) -> dict[str, int]:
+    """Stations whose temperature is missing for more than max_share of the period's hours."""
+    return {s: r["hours_missing"] for s, r in weather_report.items() if r["hours_missing"] > max_share * hours}
+
+
+def _station_files(noaa_root: Path, stations: list[str], year: int, reuse: bool) -> tuple[dict[str, Path], list[str]]:
+    """Which stored fetch holds each station's file for the year, fetching what is not held.
+
+    Returns station -> run folder, and the stations NOAA has no file for.
+    """
+    where: dict[str, Path] = {}
+    no_file: set[str] = set()
+    if reuse:
+        for run in sorted(noaa_root.glob("observations_*")):  # later fetches win
+            manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+            if manifest["year"] != year:
+                continue
+            for s in manifest["stations_requested"]:
+                if s in manifest["stations_missing"]:
+                    no_file.add(s)
+                    where.pop(s, None)
+                else:
+                    where[s] = run
+                    no_file.discard(s)
+    need = [s for s in stations if s not in where and s not in no_file]
+    if need:
+        run = noaa.fetch_observations(need, year, noaa_root)
+        missing = set(json.loads((run / "manifest.json").read_text(encoding="utf-8"))["stations_missing"])
+        for s in need:
+            if s in missing:
+                no_file.add(s)
+            else:
+                where[s] = run
+    return {s: where[s] for s in stations if s in where}, sorted(s for s in stations if s in no_file)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Fetch the mapped stations, clean, and join weather to demand.")
     p.add_argument("--start", required=True, type=date.fromisoformat)
@@ -108,36 +147,40 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     reference_run = mapping.latest_reference(args.raw / "reference")
-    station_map = mapping.station_map_from(reference_run, args.cities)
-    stations = sorted({m["station"] for m in station_map if m["station"]})
-
-    noaa_run = None
-    if args.reuse_weather:
-        for run in sorted((args.raw / "noaa").glob("observations_*"), reverse=True):
-            manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
-            if manifest["year"] == args.start.year and set(stations) <= set(manifest["stations_requested"]):
-                noaa_run = run
-                break
-    if noaa_run is None:
-        noaa_run = noaa.fetch_observations(stations, args.start.year, args.raw / "noaa")
-    missing_files = json.loads((noaa_run / "manifest.json").read_text(encoding="utf-8"))["stations_missing"]
-
     start_s, end_s = eia.window(args.start, args.days)
     eia_run = clean._latest(args.raw / "eia", "demand_", {"start": start_s, "end": end_s})
-    temps, t_report = clean.clean_temperatures(
-        noaa.load_temperatures(noaa_run, args.start, args.days, pad_hours=clean.PAD_HOURS),
-        stations, args.start, args.days,
-    )
+
+    # Match, fetch and clean; reject any matched station without enough temperature; repeat.
+    rejected: dict[str, int] = {}
+    loaded: dict[Path, list[dict]] = {}
+    runs_used: set[str] = set()
+    while True:
+        station_map = mapping.station_map_from(reference_run, args.cities, exclude=set(rejected))
+        stations = sorted({m["station"] for m in station_map if m["station"]})
+        where, missing_files = _station_files(args.raw / "noaa", stations, args.start.year, args.reuse_weather or bool(rejected))
+        readings = []
+        for run in sorted(set(where.values())):
+            if run not in loaded:
+                loaded[run] = noaa.load_temperatures(run, args.start, args.days, pad_hours=clean.PAD_HOURS)
+            readings += [r for r in loaded[run] if where.get(r["STATION"]) == run]
+        runs_used = {run.name for run in where.values()}
+        temps, t_report = clean.clean_temperatures(readings, stations, args.start, args.days)
+        gappy = gappy_stations(t_report, args.days * 24)
+        if not gappy:
+            break
+        rejected.update(gappy)
+
     demand, d_report = clean.clean_demand(eia.load_run(eia_run), args.start, args.days)
     ba_rows, j_report = join_demand(ba_temperature(temps, station_map, args.start, args.days), demand, args.start, args.days)
     report = {
         "period": {"start": start_s, "end": end_s, "timezone": "UTC"},
-        "sources": {"eia": eia_run.name, "noaa": noaa_run.name, "reference": reference_run.name},
+        "sources": {"eia": eia_run.name, "noaa": sorted(runs_used), "reference": reference_run.name},
         "station_map": {
             "cities": len(station_map),
             "cities_without_station": [f"{m['respondent']}: {m['place']}" for m in station_map if not m["station"]],
             "stations": len(stations),
             "stations_without_file": missing_files,
+            "stations_rejected_for_gaps": dict(sorted(rejected.items())),
         },
         "weather_totals": {k: sum(v[k] for v in t_report.values())
                            for k in ("readings", "rejected_quality", "hours_observed", "hours_filled", "hours_missing")},

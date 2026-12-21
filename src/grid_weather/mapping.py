@@ -115,12 +115,14 @@ def read_overrides(path: Path) -> dict[tuple[str, str], tuple[float, float]]:
 
 
 def build_station_map(cities, places, points, stations, active, max_km: float = MAX_STATION_KM,
-                      overrides: dict | None = None) -> list[dict]:
+                      overrides: dict | None = None, exclude: frozenset | set = frozenset()) -> list[dict]:
     """One row per city: its population, nearest eligible station, and weight in its area.
 
     overrides replaces the Census position for named places where that position is misleading.
+    exclude names stations rejected for lacking temperature (see METHOD.md, third amendment).
     """
-    eligible = [s for s in stations if s["id"].startswith("US") and s["icao"] and s["id"] in active]
+    eligible = [s for s in stations
+                if s["id"].startswith("US") and s["icao"] and s["id"] in active and s["id"] not in exclude]
     rows = []
     for c in cities:
         place = places.get((c["place"], c["state"]))
@@ -155,7 +157,7 @@ def latest_reference(raw_root: Path) -> Path:
     return runs[-1]
 
 
-def station_map_from(reference_run: Path, cities_path: Path) -> list[dict]:
+def station_map_from(reference_run: Path, cities_path: Path, exclude: frozenset | set = frozenset()) -> list[dict]:
     _, files = read_verified(reference_run)
     body = {entry["file"]: data for entry, data in files}
     return build_station_map(
@@ -165,6 +167,7 @@ def station_map_from(reference_run: Path, cities_path: Path) -> list[dict]:
         parse_stations(body["ghcnh-station-list.csv"]),
         parse_active(body["ghcnh-inventory.txt"]),
         overrides=read_overrides(Path(cities_path).with_name("place_position_overrides.csv")),
+        exclude=exclude,
     )
 
 

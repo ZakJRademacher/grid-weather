@@ -203,3 +203,18 @@ def test_join_keeps_every_authority_hour_once_and_loses_no_demand():
     # X loses hour 00 (no demand) and hour 03 (too little weather): 22. Y loses hour 03: 23. Z has none.
     assert report["hours_with_both"] == 22 + 23
     assert report["authorities_without_stations"] == ["Z"]
+
+
+def test_a_rejected_station_is_never_matched_and_the_city_moves_to_the_next_nearest():
+    before = build_station_map(CITIES, *reference())
+    after = build_station_map(CITIES, *reference(), exclude={"USW00000003"})
+    assert before[0]["station"] == "USW00000003"
+    assert all(r["station"] != "USW00000003" for r in after)
+    if after[0]["station"]:
+        assert after[0]["distance_km"] > before[0]["distance_km"]
+
+
+def test_a_station_missing_temperature_for_over_five_percent_of_hours_is_rejected():
+    from grid_weather.join import gappy_stations
+    report = {"A": {"hours_missing": 438}, "B": {"hours_missing": 439}, "C": {"hours_missing": 0}}
+    assert gappy_stations(report, 8760) == {"B": 439}  # 5% of 8,760 is exactly 438
