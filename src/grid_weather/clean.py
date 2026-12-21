@@ -233,6 +233,31 @@ EXTRA_TABLES = {
 }
 
 
+def _bulk_insert(con, table: str, rows: list[dict], tmp: Path) -> None:
+    """Load rows into a table in one pass, through a scratch file that is removed afterwards.
+
+    A year is over a million rows; inserting them one at a time takes the better part of an
+    hour. The table's own column types are used, so nothing is guessed from the values.
+    """
+    if not rows:
+        return
+    columns = {name: kind for name, kind, *_ in con.execute(f"describe {table}").fetchall()}
+    if list(rows[0]) != list(columns):
+        raise CleanError(f"rows for {table} have columns {list(rows[0])}, expected {list(columns)}")
+    scratch = tmp / f".{table}.ndjson"
+    with scratch.open("w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+    con.execute(
+        f"insert into {table} by name select * from read_json(?, format='newline_delimited', columns=?)",
+        [scratch.as_posix(), columns],
+    )
+    loaded = con.execute(f"select count(*) from {table}").fetchone()[0]
+    scratch.unlink()
+    if loaded != len(rows):
+        raise CleanError(f"{table}: wrote {loaded} rows but had {len(rows)}")
+
+
 def write_processed(out_root: Path, temperatures: list[dict], demand: list[dict], report: dict,
                     name: str = "clean", extra: dict[str, list[dict]] | None = None) -> Path:
     """Write the hourly tables and the report into out_root/name, replacing any earlier copy whole.
@@ -253,17 +278,13 @@ def write_processed(out_root: Path, temperatures: list[dict], demand: list[dict]
             "create table d(respondent varchar, respondent_name varchar, kind varchar, hour varchar,"
             " demand_mwh double, status varchar, source_page varchar, source_index bigint)"
         )
-        if temperatures:
-            con.executemany("insert into t values (?,?,?,?,?,?,?,?,?)", [list(r.values()) for r in temperatures])
-        if demand:
-            con.executemany("insert into d values (?,?,?,?,?,?,?,?)", [list(r.values()) for r in demand])
+        _bulk_insert(con, "t", temperatures, tmp)
+        _bulk_insert(con, "d", demand, tmp)
         con.execute(f"copy (select * from t order by station, hour) to '{(tmp / 'temperature_hourly.parquet').as_posix()}' (format parquet)")
         con.execute(f"copy (select * from d order by respondent, hour) to '{(tmp / 'demand_hourly.parquet').as_posix()}' (format parquet)")
         for table, rows in (extra or {}).items():
             con.execute(f"create table {table}({EXTRA_TABLES[table]})")
-            if rows:
-                marks = ",".join("?" * len(rows[0]))
-                con.executemany(f"insert into {table} values ({marks})", [list(r.values()) for r in rows])
+            _bulk_insert(con, table, rows, tmp)
             con.execute(f"copy {table} to '{(tmp / (table + '.parquet')).as_posix()}' (format parquet)")
         con.close()
         (tmp / "clean_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

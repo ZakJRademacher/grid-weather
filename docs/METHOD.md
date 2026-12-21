@@ -101,6 +101,17 @@ Known weak matches the rules allow and I have left alone: El Centro and Calexico
 eligible station within 60 km, so the Imperial Irrigation District is represented only by its
 Coachella Valley cities; Bullhead City is matched to Kingman, 58 km away and much higher.
 
+**Amendment, 2026-12-20 (second).** Made when the first full year of demand (2025) arrived,
+before the year was joined to weather. The set of balancing authorities changes over time: in
+2025 EIA reported WACM and WAUW, and by late 2026 their load is reported as SWPW and BHBA
+instead. The city table was written from the late-2026 list, so it gained rows for the two
+earlier areas, drafted twice independently like the rest. A city may now appear under a
+retired area and under the area that took over its load, and never twice otherwise.
+Fort Collins, Longmont and Loveland are listed under SWPW but not WACM: the two drafts
+disagreed on where their utility sat in 2025 and I found no source to settle it, so they are
+left out. WAUW is rural eastern Montana; none of its three anchor towns has an eligible
+station within 60 km, so it has demand but no temperature, and the join says so.
+
 Why population weights: electricity demand follows people. Why one half: with less than half
 of an area's population represented, the average describes the wrong place.
 

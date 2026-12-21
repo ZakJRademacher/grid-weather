@@ -125,9 +125,16 @@ def test_a_city_missing_from_the_census_file_is_an_error_not_a_skip():
 
 def test_the_committed_city_table_is_well_formed():
     cities = read_cities(Path(__file__).parent.parent / "reference" / "ba_cities.csv")
-    assert len({c["respondent"] for c in cities}) == 53
+    # 53 areas reporting at the end of 2026, plus WACM and WAUW, which reported until 2026.
+    assert len({c["respondent"] for c in cities}) == 55
     assert {c["basis"] for c in cities} == {"agreed", "reviewed", "anchor"}
-    assert len({(c["place"], c["state"]) for c in cities}) == len(cities)  # a city belongs to one area
+    # A city belongs to one area at a time: the only repeats are between a retired area
+    # and the areas that took over its load.
+    retired = {"WACM", "WAUW"}
+    current = [(c["place"], c["state"]) for c in cities if c["respondent"] not in retired]
+    former = [(c["place"], c["state"]) for c in cities if c["respondent"] in retired]
+    assert len(set(current)) == len(current)
+    assert len(set(former)) == len(former)
     per_area = {}
     for c in cities:
         per_area[c["respondent"]] = per_area.get(c["respondent"], 0) + 1
