@@ -50,6 +50,60 @@ Demand is the thing being explained, so it is **never filled or estimated**.
 Not handled yet: implausible spikes. EIA's hourly data is known to contain them. A rule for
 them needs evidence from more than one week and will be written before it is applied.
 
+## Join rules (written 2026-12-20)
+
+Demand is published per balancing authority; weather is measured at stations. These rules
+give each balancing authority one temperature per hour.
+
+### Which cities stand for a balancing authority
+
+`reference/ba_cities.csv` lists up to five of the most populous incorporated places whose
+demand is counted in each balancing authority. This table is a judgement, and the weakest
+part of the method. It was drafted twice independently and compared. Each row says how it
+got in:
+
+- `agreed`: both drafts placed the city in that balancing authority.
+- `reviewed`: one draft had it, and it was accepted after checking which utility serves it.
+- `anchor`: the area's load is rural or tiny and no city really holds it. The towns only mark
+  where the territory is. Results for these areas (AECI, SEC, SPA) deserve the least trust.
+
+Five cities cannot describe an area the size of PJM or MISO. Large areas are represented by
+their biggest population centres, not by their whole footprint.
+
+### Which station stands for a city
+
+1. A city's position is the Census Bureau's internal point for the place (2020 gazetteer).
+2. A station is eligible if it is in the United States list, has an airport (ICAO) code,
+   and recorded at least 600 observations in **every** month of 2025 in NOAA's inventory.
+   That is about 80% of the hours in a month, measured on a year outside the one analysed.
+3. The city gets the nearest eligible station, by great-circle distance, if it is within
+   60 km. Otherwise the city has no station, carries no weight, and is reported.
+
+### One temperature per balancing authority per hour
+
+1. Each matched city's weight is its share of the 2020 Census population of the matched
+   cities in its balancing authority. Cities sharing a station add their weights.
+2. The temperature is the weighted average over the stations that have a temperature that
+   hour (observed or filled), with the weights of those stations rescaled to sum to one.
+3. `weight_present` records how much of the weight had a temperature. Below one half, the
+   hour gets no temperature and is marked `missing`. From one half up to all of it, `partial`.
+   All of it, `complete`. `weight_filled` records how much came from filled hours.
+4. Every balancing authority and hour appears exactly once, with its demand and its status
+   untouched from cleaning. EIA's own totals are not joined to weather.
+
+**Amendment, 2026-12-20.** Made after seeing the first station map, before looking at any
+joined temperature or demand figure. The Census internal point for San Francisco lies in the
+Pacific, because the city limits include the Farallon Islands; the rule matched the city to a
+coastal airfield 52 km away. `reference/place_position_overrides.csv` now replaces a Census
+position where it is misleading, with the reason stated. It has one row.
+
+Known weak matches the rules allow and I have left alone: El Centro and Calexico have no
+eligible station within 60 km, so the Imperial Irrigation District is represented only by its
+Coachella Valley cities; Bullhead City is matched to Kingman, 58 km away and much higher.
+
+Why population weights: electricity demand follows people. Why one half: with less than half
+of an area's population represented, the average describes the wrong place.
+
 ### Controls
 
 Each cleaning run writes `clean_report.json`. For both sources the counts must add up:

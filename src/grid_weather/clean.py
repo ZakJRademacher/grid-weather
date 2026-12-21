@@ -223,9 +223,22 @@ def reconcile_demand(hourly: list[dict]) -> dict:
     }
 
 
+EXTRA_TABLES = {
+    "ba_hourly": "respondent varchar, hour varchar, demand_mwh double, demand_status varchar,"
+                 " temperature_c double, temperature_status varchar, weight_present double,"
+                 " weight_filled double, stations_expected integer, stations_present integer",
+    "station_map": "respondent varchar, place varchar, state varchar, basis varchar, population bigint,"
+                   " latitude double, longitude double, station varchar, station_name varchar,"
+                   " distance_km double, weight double",
+}
+
+
 def write_processed(out_root: Path, temperatures: list[dict], demand: list[dict], report: dict,
-                    name: str = "clean") -> Path:
-    """Write both hourly tables and the report into out_root/name, replacing any earlier copy whole."""
+                    name: str = "clean", extra: dict[str, list[dict]] | None = None) -> Path:
+    """Write the hourly tables and the report into out_root/name, replacing any earlier copy whole.
+
+    extra holds further tables by name (see EXTRA_TABLES), each written as <name>.parquet.
+    """
     out_root = Path(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(dir=out_root, prefix=".partial-"))
@@ -246,6 +259,12 @@ def write_processed(out_root: Path, temperatures: list[dict], demand: list[dict]
             con.executemany("insert into d values (?,?,?,?,?,?,?,?)", [list(r.values()) for r in demand])
         con.execute(f"copy (select * from t order by station, hour) to '{(tmp / 'temperature_hourly.parquet').as_posix()}' (format parquet)")
         con.execute(f"copy (select * from d order by respondent, hour) to '{(tmp / 'demand_hourly.parquet').as_posix()}' (format parquet)")
+        for table, rows in (extra or {}).items():
+            con.execute(f"create table {table}({EXTRA_TABLES[table]})")
+            if rows:
+                marks = ",".join("?" * len(rows[0]))
+                con.executemany(f"insert into {table} values ({marks})", [list(r.values()) for r in rows])
+            con.execute(f"copy {table} to '{(tmp / (table + '.parquet')).as_posix()}' (format parquet)")
         con.close()
         (tmp / "clean_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         final = out_root / name
