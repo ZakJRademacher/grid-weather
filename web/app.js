@@ -5,10 +5,11 @@
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
 const BASE = 18;
+const TINT_FULL = 25; // degrees from 18 at which the shading under the demand line is strongest
 const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const tenth = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const mw = (v) => (Math.abs(v) < 10 ? tenth.format(v) : whole.format(v));
-const state = { areas: [], area: null, daily: null, hourly: {}, selected: 0, year: null, week: null };
+const state = { areas: [], area: null, daily: null, hourly: {}, selected: 0, year: null, week: null, fresh: false };
 
 async function get(path) {
   const r = await fetch(path);
@@ -17,7 +18,7 @@ async function get(path) {
 }
 
 function el(name, attrs = {}, parent = null, text = null) {
-  const svg = ["svg", "g", "path", "line", "rect", "circle", "text"].includes(name);
+  const svg = ["svg", "g", "path", "line", "rect", "circle", "text", "defs", "clipPath", "linearGradient", "stop"].includes(name);
   const node = svg ? document.createElementNS(NS, name) : document.createElement(name);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
   if (text !== null) node.textContent = text;
@@ -66,6 +67,38 @@ function linePath(values, x, y) {
   return d;
 }
 
+// The shape under a line, one closed piece for each unbroken run of values.
+function areaPath(values, x, y, bottom) {
+  let d = "", from = -1;
+  const close = (to) => { d += `L${x(to).toFixed(1)},${bottom}L${x(from).toFixed(1)},${bottom}Z`; from = -1; };
+  values.forEach((v, i) => {
+    if (v === null) { if (from >= 0) close(i - 1); return; }
+    d += `${from < 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+    if (from < 0) from = i;
+  });
+  if (from >= 0) close(values.length - 1);
+  return d;
+}
+
+// Shade under the demand line by temperature: blue when colder than 18, red when warmer,
+// stronger the further from 18. The same strength scale is used for every operator.
+function tint(p, id, values, temps, x, step) {
+  const defs = el("defs", {}, p.svg);
+  el("path", { d: areaPath(values, x, p.y, p.bottom) }, el("clipPath", { id }, defs));
+  const fade = el("linearGradient", { id: `${id}-fade`, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  el("stop", { offset: 0, class: "fade-top" }, fade);
+  el("stop", { offset: 1, class: "fade-bottom" }, fade);
+  const g = el("g", { class: "tint", "clip-path": `url(#${id})` }, p.svg);
+  temps.forEach((t, i) => {
+    if (t === null || values[i] === null) return;
+    const away = Math.abs(t - BASE);
+    if (away < 0.05) return;
+    el("rect", { class: t < BASE ? "bar-cold" : "bar-heat", x: x(i) - step / 2, y: p.top, width: step + 0.5, height: p.bottom - p.top,
+      opacity: (0.16 + 0.56 * Math.min(1, away / TINT_FULL)).toFixed(3) }, g);
+  });
+  el("rect", { x: p.x0, y: p.top, width: p.x1 - p.x0, height: p.bottom - p.top, fill: `url(#${id}-fade)` }, g);
+}
+
 function noData(p, message) {
   el("text", { x: (p.x0 + p.x1) / 2, y: (p.top + p.bottom) / 2, "text-anchor": "middle" }, p.svg, message);
 }
@@ -80,7 +113,13 @@ function drawYear() {
   for (const p of [a, b]) {
     p.band = el("rect", { class: "band", y: p.top, height: p.bottom - p.top, width: Math.max(step, 3) }, p.svg);
   }
-  el("path", { class: "line", d: linePath(d.demand_mw, x, a.y) }, a.svg);
+  tint(a, "under-year", d.demand_mw, d.temperature_c, x, step);
+  const line = el("path", { class: "line", d: linePath(d.demand_mw, x, a.y), pathLength: 1 }, a.svg);
+  if (state.fresh) {
+    state.fresh = false;
+    line.classList.add("draw");
+    line.addEventListener("animationend", () => line.classList.remove("draw"));
+  }
   d.used_in_analysis.forEach((used, i) => {
     if (!used) el("rect", { class: "unused", x: x(i) - step / 2, y: a.bottom - 3, width: Math.max(step, 1), height: 3 }, a.svg);
   });
@@ -181,6 +220,7 @@ function drawWeek() {
   for (const p of [a, b]) {
     el("rect", { class: "band", x: x(dayStart - from) - step / 2, y: p.top, width: step * 24, height: p.bottom - p.top }, p.svg);
   }
+  tint(a, "under-week", demand, temp, x, step);
   el("path", { class: "line thin", d: linePath(demand, x, a.y) }, a.svg);
   if (b.empty) noData(b, "No temperature for these hours");
   else el("line", { class: "refline", x1: b.x0, x2: b.x1, y1: b.y(BASE), y2: b.y(BASE) }, b.svg);
@@ -238,10 +278,24 @@ function describe() {
     el("span", { class: `key ${kind === "cold" ? "cold" : "heat"}` }, sentence);
     el("b", {}, sentence, `${mw(r.mw_per_degree)} MW`);
     sentence.append(verb);
-    const box = el("div", {}, detail);
-    el("dt", {}, box, kind === "cold" ? "Colder days" : "Warmer days");
-    el("dd", {}, box, `${r.pct_of_median_per_degree.toFixed(2)}% of typical demand for each degree. ${stability(r)}`);
+    const box = el("div", { class: `card ${kind === "cold" ? "cold" : "heat"}` }, detail);
+    el("p", { class: "card-label" }, box, kind === "cold" ? "Colder days" : "Warmer days");
+    const figure = el("p", { class: "card-figure" }, box);
+    el("b", {}, figure, `${r.pct_of_median_per_degree.toFixed(2)}%`);
+    figure.append("of typical demand for each degree");
+    const out = r.leave_one_month_out;
+    if (out && top > 0) {
+      const at = (v) => `${(100 * Math.min(1, Math.max(0, v / top))).toFixed(1)}%`;
+      const bar = el("div", { class: "range", role: "img",
+        "aria-label": `${mw(r.mw_per_degree)} megawatts per degree, between ${mw(out[0])} and ${mw(out[1])} when any one month is left out` }, box);
+      el("div", { class: "range-span", style: `left:${at(out[0])};width:calc(${at(out[1])} - ${at(out[0])})` }, bar);
+      el("div", { class: "range-point", style: `left:${at(r.mw_per_degree)}` }, bar);
+    }
+    el("p", { class: "card-note" }, box, stability(r));
   };
+  // Both cards' range bars share one scale from zero, so the two responses can be compared by eye.
+  const top = 1.08 * Math.max(0, ...[a.heating, a.cooling].filter((r) => r.status === "measured")
+    .flatMap((r) => [r.mw_per_degree, ...(r.leave_one_month_out || [])]));
   const stability = (r) => {
     const out = r.leave_one_month_out;
     if (!out) return "It could not be refitted with any one month left out.";
@@ -256,7 +310,12 @@ function notes() {
   const a = state.area, list = $("notes");
   list.replaceChildren();
   const add = (text) => el("li", {}, list, text);
-  add(`${a.days} of ${state.daily.days.length} days went into the fit. Grey marks along the bottom of the demand chart are the days left out.`);
+  const checks = $("checks");
+  checks.replaceChildren();
+  const check = (title) => { const box = el("div", { class: "check" }, checks); el("h3", {}, box, title); return box; };
+  const fit = check("Days in the fit");
+  el("b", {}, el("p", { class: "big" }, fit), String(a.days)).after(`of ${state.daily.days.length}`);
+  el("p", {}, fit, "Grey marks along the bottom of the demand chart are the days left out.");
   const why = { demand_not_observed: "demand not reported", demand_not_positive: "demand zero or negative",
     demand_out_of_range: "demand far outside the usual range", temperature_missing: "no temperature",
     temperature_weak: "too few stations reporting" };
@@ -264,9 +323,25 @@ function notes() {
   add(left.length ? `Hours left out, of ${whole.format(a.hours.hours)}: ${left.join("; ")}.` : "No hours were left out.");
   if (a.status === "measured") {
     const h = a.holdout, s = a.sensitivity;
-    add(`Checked on days held back from the fit (the 15th to 21st of each month): predicting from weather missed by ${mw(h.mae_model)} MW on average, against ${mw(h.mae_calendar)} MW from the calendar alone.`);
-    const pair = (f) => `${f.heating === null ? "none" : mw(f.heating)} for cold and ${f.cooling === null ? "none" : mw(f.cooling)} for heat`;
-    add(`The starting temperature matters. Counting from 16 °C gives ${pair(s.base_16c)} MW per degree; from 20 °C, ${pair(s.base_20c)}.`);
+    const held = check("Tested on days held back");
+    const rows = el("div", { class: "miss" }, held), most = Math.max(h.mae_model, h.mae_calendar);
+    [["With weather", h.mae_model, "ours"], ["Calendar alone", h.mae_calendar, ""]].forEach(([label, v, cls]) => {
+      el("span", {}, rows, label);
+      el("i", { class: cls, style: `width:${(100 * v / most).toFixed(1)}%` }, rows);
+      el("span", {}, rows, `${mw(v)} MW`);
+    });
+    el("p", {}, held, "Average miss when predicting the 15th to 21st of each month, which the fit never saw.");
+    const moved = check("If the starting temperature moves");
+    const table = el("table", {}, moved), headRow = el("tr", {}, table);
+    ["Counted from", "Cold", "Heat"].forEach((t) => el("th", { scope: "col" }, headRow, t));
+    const cell = (v) => (v === null || v === undefined ? "none" : mw(v));
+    const measured = (r) => (r.status === "not_measured" ? null : r.mw_per_degree);
+    [["16 °C", s.base_16c.heating, s.base_16c.cooling, ""], ["18 °C", measured(a.heating), measured(a.cooling), "ours"],
+      ["20 °C", s.base_20c.heating, s.base_20c.cooling, ""]].forEach(([label, cold, heat, cls]) => {
+      const row = el("tr", { class: cls }, table);
+      [label, cell(cold), cell(heat)].forEach((t) => el("td", {}, row, t));
+    });
+    el("p", {}, moved, "MW for each degree. The choice of 18 °C matters, so the neighbours are shown.");
   }
   add("One year of history, with temperature from up to five cities per operator. These are associations, not forecasts.");
 
@@ -293,6 +368,7 @@ async function show(id) {
   if (!daily.days.length) throw new Error("This period has no full day to draw");
   state.daily = daily;
   state.week = null;
+  state.fresh = true;
   describe();
   drawYear();
   notes();
@@ -305,6 +381,12 @@ async function start() {
   const pick = $("area");
   for (const a of state.areas) el("option", { value: a.id }, pick, `${a.name} (${a.id})`);
   pick.addEventListener("change", () => show(pick.value));
+  const stepArea = (by) => {
+    const i = state.areas.indexOf(state.area), n = state.areas.length;
+    show(state.areas[(i + by + n) % n].id);
+  };
+  $("prev").addEventListener("click", () => stepArea(-1));
+  $("next").addEventListener("click", () => stepArea(1));
   window.addEventListener("hashchange", () => {
     const id = decodeURIComponent(location.hash.slice(1));
     if (id !== state.area.id && state.areas.some((a) => a.id === id)) show(id);

@@ -3,27 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A year of hourly US electricity demand set against temperature, for every grid operator in the lower 48 states.">
 <title>Grid Weather: electricity demand against temperature</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
   <header class="top">
-    <p class="mark">Grid Weather</p>
-    <label class="picker">Grid operator
-      <select id="area"></select>
-    </label>
+    <p class="mark">
+      <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true">
+        <rect class="bar-cold" x="1" y="11" width="4" height="8" rx="1"/>
+        <rect class="bar-cold" x="7" y="14" width="4" height="5" rx="1"/>
+        <rect class="bar-heat" x="13" y="8" width="4" height="6" rx="1"/>
+        <rect class="bar-heat" x="19" y="5" width="4" height="9" rx="1"/>
+        <path class="mark-line" d="M1 7 L8 10 L15 3 L22 1 L27 4"/>
+      </svg>
+      Grid Weather
+    </p>
+    <div class="picker">
+      <label for="area">Grid operator</label>
+      <div class="picker-row">
+        <button id="prev" type="button" aria-label="Previous operator">&#8249;</button>
+        <select id="area"></select>
+        <button id="next" type="button" aria-label="Next operator">&#8250;</button>
+      </div>
+    </div>
   </header>
 
   <section class="finding" aria-live="polite">
     <h1 id="name">Loading the year</h1>
     <p id="sentence" class="sentence"></p>
-    <dl id="detail" class="detail"></dl>
+    <div id="detail" class="detail"></div>
   </section>
 
-  <section class="year">
+  <section class="year panel">
     <div class="chart-head">
       <h2>Demand, average for each day (MW)</h2>
+      <p class="aside">Shaded by how far the day ran from 18 °C</p>
     </div>
     <div id="demand" class="chart" tabindex="0" role="img"></div>
     <div class="chart-head">
@@ -37,7 +53,7 @@
     <p class="hint">Point at the year to read a day. Click a day, or use the arrow keys, to see its week hour by hour.</p>
   </section>
 
-  <section class="week">
+  <section class="week panel">
     <div class="chart-head">
       <h2 id="week-title">The week, hour by hour</h2>
     </div>
@@ -45,17 +61,26 @@
     <div id="week-temp" class="chart" role="img"></div>
   </section>
 
-  <section class="notes">
+  <section class="notes panel">
     <h2>How far to trust this</h2>
+    <div id="checks" class="checks"></div>
     <ul id="notes"></ul>
     <details>
       <summary>Show the daily figures as a table</summary>
       <div class="table-wrap"><table id="table"></table></div>
     </details>
+  </section>
+
+  <footer class="foot">
     <p class="source">Demand: U.S. Energy Information Administration, Hourly Electric Grid Monitor.
       Weather: NOAA Global Historical Climatology Network hourly, at stations near each operator's largest cities,
       weighted by population. All times are UTC; a day here runs from 08:00 UTC, which is night-time across the lower 48 states.</p>
-  </section>
+    <p class="links">
+      <a href="https://github.com/ZakJRademacher/grid-weather/blob/main/docs/METHOD.md">How it was measured</a>
+      <a href="https://github.com/ZakJRademacher/grid-weather/blob/main/docs/RESULTS.md">Every operator's figures</a>
+      <a href="https://github.com/ZakJRademacher/grid-weather">Code</a>
+    </p>
+  </footer>
 </main>
 <div id="tip" class="tip" hidden></div>
 <script src="app.js"></script>
