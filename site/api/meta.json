@@ -1,0 +1,1 @@
+{"period":{"start":"2025-01-01","days":365},"timezone":"UTC","rules":{"balance_c":18.0,"day_start_hour_utc":8,"min_weight":0.8,"demand_range_x_median":[0.2,5.0],"min_hours_per_day":20,"min_days":292,"min_slope_days":20,"min_degree_days":100.0,"placebo_runs":200,"placebo_seed":20251231,"holdout_days_of_month":[15,21]},"areas":{"total":53,"measured":52}}

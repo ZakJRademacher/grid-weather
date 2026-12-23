@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grid Weather: electricity demand against temperature, 2025</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header class="top">
+    <p class="mark">Grid Weather</p>
+    <label class="picker">Grid operator
+      <select id="area"></select>
+    </label>
+  </header>
+
+  <section class="finding" aria-live="polite">
+    <h1 id="name">Loading the year</h1>
+    <p id="sentence" class="sentence"></p>
+    <dl id="detail" class="detail"></dl>
+  </section>
+
+  <section class="year">
+    <div class="chart-head">
+      <h2>Demand, average for each day (MW)</h2>
+    </div>
+    <div id="demand" class="chart" tabindex="0" role="img"></div>
+    <div class="chart-head">
+      <h2>Temperature, average for each day (°C), drawn from the 18 °C line</h2>
+      <ul class="legend">
+        <li><span class="swatch cold"></span>colder than 18 °C</li>
+        <li><span class="swatch heat"></span>warmer than 18 °C</li>
+      </ul>
+    </div>
+    <div id="temp" class="chart" role="img"></div>
+    <p class="hint">Point at the year to read a day. Click a day, or use the arrow keys, to see its week hour by hour.</p>
+  </section>
+
+  <section class="week">
+    <div class="chart-head">
+      <h2 id="week-title">The week, hour by hour</h2>
+    </div>
+    <div id="week-demand" class="chart" role="img"></div>
+    <div id="week-temp" class="chart" role="img"></div>
+  </section>
+
+  <section class="notes">
+    <h2>How far to trust this</h2>
+    <ul id="notes"></ul>
+    <details>
+      <summary>Show the daily figures as a table</summary>
+      <div class="table-wrap"><table id="table"></table></div>
+    </details>
+    <p class="source">Demand: U.S. Energy Information Administration, Hourly Electric Grid Monitor.
+      Weather: NOAA Global Historical Climatology Network hourly, at stations near each operator's largest cities,
+      weighted by population. All times are UTC; a day here runs from 08:00 UTC, which is night-time across the lower 48 states.</p>
+  </section>
+</main>
+<div id="tip" class="tip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
