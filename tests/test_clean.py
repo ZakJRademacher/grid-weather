@@ -128,6 +128,7 @@ def test_weather_report_counts_add_up():
     assert report[S] == {
         "readings": 20,
         "rejected_quality": 1,
+        "rejected_range": 0,
         "used": 16,
         "not_used": 3,
         "rows_without_temperature": 1,
@@ -236,3 +237,30 @@ def test_processed_tables_are_written_and_match(tmp_path):
         43, sum(r["demand_mwh"] for r in demand if r["status"] == "observed"))
     assert json.loads((out / "clean_report.json").read_text(encoding="utf-8"))["demand"]["missing"] == 1
     assert [p.name for p in (tmp_path / "processed").iterdir()] == [out.name]  # no leftovers
+
+
+# --- added after an outside review ---
+
+def test_a_temperature_no_place_on_earth_has_had_is_rejected_and_counted():
+    rows = [reading("2026-12-01T04:53:00", 20.0), reading("2026-12-01T05:53:00", 399.0),
+            reading("2026-12-01T06:53:00", 22.0), reading("2026-12-01T07:53:00", -90.5),
+            reading("2026-12-01T08:53:00", 56.0), reading("2026-12-01T09:53:00", -89.0)]
+    hourly, report = clean_temperatures(rows, [S], START, 1)
+    h = by_hour(hourly)
+    # 399 is thrown out, so hour 06 is a one-hour gap between 20 and 22: filled with 21.
+    assert (h["06"]["temperature_c"], h["06"]["status"]) == (21.0, "filled")
+    assert h["08"]["status"] == "filled"
+    assert h["09"]["temperature_c"] == 56.0 and h["10"]["temperature_c"] == -89.0
+    assert report[S]["rejected_range"] == 2 and report[S]["rejected_quality"] == 0
+    assert report[S]["readings"] == 6 and report[S]["used"] == 4 and report[S]["not_used"] == 0
+
+
+def test_the_same_demand_written_two_ways_is_not_a_conflict():
+    rows = [demand_row("ERCO", 0, "10"), demand_row("ERCO", 0, "10.0"), demand_row("ERCO", 0, 10),
+            demand_row("ERCO", 1, "abc"), demand_row("ERCO", 1, "abc"),
+            demand_row("ERCO", 2, "10"), demand_row("ERCO", 2, "abc")]
+    hourly, report = clean_demand(rows, START, 1)
+    d = {r["hour"][-2:]: r for r in hourly}
+    assert (d["00"]["demand_mwh"], d["00"]["status"]) == (10.0, "observed")
+    assert d["01"]["status"] == "invalid" and d["02"]["status"] == "conflict"
+    assert report["duplicate_rows_collapsed"] == 4

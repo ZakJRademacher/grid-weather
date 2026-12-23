@@ -190,3 +190,31 @@ def test_the_key_travels_only_as_the_api_key_parameter(tmp_path):
 
     fetch_demand(START, 7, KEY, tmp_path, get=get, now=NOW)
     assert seen and all(u.startswith("https://api.eia.gov/") and u.count(KEY) == 1 and f"api_key={KEY}" in u for u in seen)
+
+
+# --- added after an outside review ---
+
+def test_a_response_that_repeats_the_key_is_refused_and_nothing_is_stored(tmp_path):
+    from grid_weather.eia import fetch_demand
+    from grid_weather.rawstore import IngestError
+    key = "K" * 40
+    body = json.dumps({"request": {"params": {"api_key": key}},
+                       "response": {"total": "1", "data": [{"period": "2026-12-01T00", "respondent": "X", "value": "1"}]}})
+    with pytest.raises(IngestError) as e:
+        fetch_demand(date(2026, 12, 1), 1, key, tmp_path, get=lambda url: body.encode())
+    assert key not in str(e.value)
+    assert not [p for p in tmp_path.iterdir() if not p.name.startswith(".")] and not list(tmp_path.glob("*/page-*"))
+
+
+def test_a_failed_request_reports_the_status_code_only(monkeypatch):
+    import io
+    from urllib.error import HTTPError
+    from grid_weather import rawstore
+    url = "https://example.invalid/?api_key=" + "K" * 40
+
+    def boom(request, timeout):
+        raise HTTPError(url, 500, "error for " + url, {}, io.BytesIO(b""))
+    monkeypatch.setattr(rawstore, "urlopen", boom)
+    with pytest.raises(rawstore.IngestError) as e:
+        rawstore.http_get(url)
+    assert str(e.value) == "request failed: HTTP 500"

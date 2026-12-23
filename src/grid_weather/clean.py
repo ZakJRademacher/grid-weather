@@ -27,6 +27,8 @@ ROUTINE_REPORT = "FM15"
 # NOAA's codes for "passed" or "corrected by a validator". Anything else is rejected.
 GOOD_QUALITY = {None, "", "0", "1", "4", "5", "9", "A", "U", "P", "I", "M", "R"}
 # EIA's own totals, published alongside the balancing authorities.
+# The coldest and hottest air temperatures ever recorded on Earth are -89.2 and 56.7 C.
+TEMPERATURE_RANGE_C = (-90.0, 57.0)
 EIA_TOTALS = {"US48", "CAL", "CAR", "CENT", "FLA", "MIDA", "MIDW", "NE", "NW", "NY", "SE", "SW", "TEN", "TEX"}
 
 
@@ -63,6 +65,9 @@ def clean_temperatures(
         counts[s]["readings"] += counted
         if r["temperature_Quality_Code"] not in GOOD_QUALITY:
             counts[s]["rejected_quality"] += counted
+            continue
+        if not TEMPERATURE_RANGE_C[0] <= r["temperature"] <= TEMPERATURE_RANGE_C[1]:
+            counts[s]["rejected_range"] += counted
             continue
         offset = round((when - hour).total_seconds() / 60)
         rank = (0 if r["temperature_Report_Type"] == ROUTINE_REPORT else 1, abs(offset), r["source_row"])
@@ -118,8 +123,9 @@ def clean_temperatures(
         report[s] = {
             "readings": c["readings"],
             "rejected_quality": c["rejected_quality"],
+            "rejected_range": c["rejected_range"],
             "used": used,
-            "not_used": c["readings"] - c["rejected_quality"] - used,
+            "not_used": c["readings"] - c["rejected_quality"] - c["rejected_range"] - used,
             "rows_without_temperature": c["rows_without_temperature"],
             "hours_expected": len(hours),
             "hours_observed": status["observed"],
@@ -127,7 +133,7 @@ def clean_temperatures(
             "hours_missing": status["missing"],
         }
         accepted = sum(len(v) for (st, h), v in candidates.items() if st == s and h in in_period)
-        if accepted != c["readings"] - c["rejected_quality"] or report[s]["not_used"] < 0:
+        if accepted != c["readings"] - c["rejected_quality"] - c["rejected_range"] or report[s]["not_used"] < 0:
             raise CleanError(f"{s}: reading counts do not add up")
         if status["observed"] + status["filled"] + status["missing"] != len(hours):
             raise CleanError(f"{s}: hour counts do not add up")
@@ -147,7 +153,10 @@ def _demand_value(value) -> tuple[float | None, str]:
 
 
 def clean_demand(rows: list[dict], start: date, days: int) -> tuple[list[dict], dict]:
-    """One demand value per respondent per hour, with a status. Demand is never filled."""
+    """One demand value per respondent per hour, with a status. Demand is never filled.
+
+    The hour is EIA's own stamp, which marks the END of the hour the energy was used in.
+    """
     hours = [h.strftime(HOUR) for h in _hours(start, days)]
     in_period = set(hours)
     groups: dict[tuple[str, str], list[dict]] = defaultdict(list)
@@ -174,7 +183,9 @@ def clean_demand(rows: list[dict], start: date, days: int) -> tuple[list[dict], 
             if arrived:
                 collapsed += len(arrived) - 1
                 first = arrived[0]
-                if len({str(a["value"]) for a in arrived}) > 1:
+                # "10" and "10.0" are the same reading; values that are not numbers compare as text.
+                if len({v if s == "observed" else str(a["value"])
+                        for a in arrived for v, s in [_demand_value(a["value"])]}) > 1:
                     row["status"] = "conflict"
                 else:
                     row["demand_mwh"], row["status"] = _demand_value(first["value"])

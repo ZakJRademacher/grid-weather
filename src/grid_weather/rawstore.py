@@ -36,9 +36,10 @@ def http_get(url: str) -> bytes:
     except HTTPError as e:  # re-raised without the URL, which may hold a key
         if e.code == 404:
             raise NotFound("not found") from None
-        raise IngestError(f"request failed: HTTP {e.code} {e.reason}") from None
+        # The server writes the reason text and could repeat the URL in it, so only the code is kept.
+        raise IngestError(f"request failed: HTTP {e.code}") from None
     except Exception as e:
-        raise IngestError(f"request failed: {type(e).__name__}: {getattr(e, 'reason', '')}") from None
+        raise IngestError(f"request failed: {type(e).__name__}") from None
 
 
 class RawWriter:

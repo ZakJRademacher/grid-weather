@@ -32,11 +32,13 @@ REASONS = ("demand_not_observed", "demand_not_positive", "demand_out_of_range",
            "temperature_missing", "temperature_weak")
 
 
-def daily(rows: list[dict], balance: float = BALANCE_C, spike_rule: bool = True) -> tuple[list[dict], dict]:
+def daily(rows: list[dict], balance: float = BALANCE_C, spike_rule: bool = True,
+          use_filled: bool = True) -> tuple[list[dict], dict]:
     """Turn joined hours into days per area, leaving out unusable hours and counting why.
 
     Returns the days (respondent, day, month, weekday, demand_mw, cold, heat, hours) and a
-    report per respondent.
+    report per respondent. An hour is EIA's stamp, which marks the end of the hour. With
+    use_filled off, an hour whose temperature leans on any filled reading is left out too.
     """
     by_area: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
@@ -52,8 +54,10 @@ def daily(rows: list[dict], balance: float = BALANCE_C, spike_rule: bool = True)
         buckets: dict[date, list[tuple[float, float, float]]] = defaultdict(list)
         for r in hours:
             reason = _unusable(r, median, spike_rule)
+            if not reason and not use_filled and r["weight_filled"] > 0:
+                reason = "temperature_filled"
             if reason:
-                excluded[reason] += 1
+                excluded[reason] = excluded.get(reason, 0) + 1
                 continue
             t = r["temperature_c"]
             start = datetime.strptime(r["hour"], "%Y-%m-%dT%H") - timedelta(hours=DAY_START_HOUR)
@@ -230,8 +234,10 @@ def measure(days: list[dict], median_demand_mw: float | None) -> dict:
             res.update({
                 "mw_per_degree": b,
                 "pct_of_median_per_degree": 100.0 * b / median_demand_mw if median_demand_mw else None,
-                "leave_one_month_out": [min(others), max(others)],
-                "sign_flips": min(others) < 0 < max(others),
+                "leave_one_month_out": [min(others), max(others)] if others else None,
+                # A refit fails when the month left out held all of that kind of weather.
+                "refits_not_possible": len(without) - len(others),
+                "sign_flips": bool(others) and min(others) < 0 < max(others),
                 "placebo_range": rng,
                 "distinguishable": rng is not None and not (rng[0] <= b <= rng[1]),
             })
@@ -250,7 +256,7 @@ def analyse(rows: list[dict]) -> dict:
         by_area[d["respondent"]].append(d)
     variants = {}
     for label, kw in (("base_16c", {"balance": 16.0}), ("base_20c", {"balance": 20.0}),
-                      ("no_spike_rule", {"spike_rule": False})):
+                      ("no_spike_rule", {"spike_rule": False}), ("no_filling", {"use_filled": False})):
         alt: dict[str, list[dict]] = defaultdict(list)
         for d in daily(rows, **kw)[0]:
             alt[d["respondent"]].append(d)

@@ -105,9 +105,9 @@ function drawYear() {
   state.year = { a, b, x, step, n };
   placeBand();
 
-  const name = state.area.name;
-  $("demand").setAttribute("aria-label", `Line chart of daily average demand for ${name} through 2025. The figures are in the table below.`);
-  $("temp").setAttribute("aria-label", `Bar chart of daily average temperature for ${name} through 2025, drawn up or down from 18 degrees.`);
+  const name = state.area.name, span = period();
+  $("demand").setAttribute("aria-label", `Line chart of daily average demand for ${name} through ${span}. The figures are in the table below.`);
+  $("temp").setAttribute("aria-label", `Bar chart of daily average temperature for ${name} through ${span}, drawn up or down from 18 degrees.`);
 }
 
 function placeBand() {
@@ -208,15 +208,22 @@ function showHour(event) {
   const when = new Date(w.first + k * 3600e3);
   const lines = [when.toLocaleString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " UTC"];
   const dStatus = h.legend.demand_status[h.demand_status[k]], tStatus = h.legend.temperature_status[h.temperature_status[k]];
-  lines.push(h.demand_mwh[k] === null ? `Demand: ${dStatus}` : `Demand ${whole.format(h.demand_mwh[k])} MWh`);
+  lines.push(h.demand_mwh[k] === null ? `Demand: ${dStatus}` : `Demand ${whole.format(h.demand_mwh[k])} MWh in the hour to then`);
   lines.push(h.temperature_c[k] === null ? "Temperature: none measured" : `Temperature ${tenth.format(h.temperature_c[k])} °C`);
   if (tStatus === "partial") lines.push("Some of this operator's stations did not report");
   tip(lines, event.clientX, event.clientY);
 }
 
+// The year, or years, the days on screen cover: taken from the data, never written in.
+function period() {
+  const days = state.daily.days, first = days[0].slice(0, 4), last = days[days.length - 1].slice(0, 4);
+  return first === last ? first : `${first} to ${last}`;
+}
+
 function describe() {
   const a = state.area;
-  $("name").textContent = `${a.name} (${a.id}), 2025`;
+  $("name").textContent = `${a.name} (${a.id}), ${period()}`;
+  document.title = `Grid Weather: electricity demand against temperature, ${period()}`;
   const sentence = $("sentence"), detail = $("detail");
   sentence.replaceChildren();
   detail.replaceChildren();
@@ -233,7 +240,13 @@ function describe() {
     sentence.append(verb);
     const box = el("div", {}, detail);
     el("dt", {}, box, kind === "cold" ? "Colder days" : "Warmer days");
-    el("dd", {}, box, `${r.pct_of_median_per_degree.toFixed(2)}% of typical demand for each degree. Between ${mw(r.leave_one_month_out[0])} and ${mw(r.leave_one_month_out[1])} MW when any one month is left out.`);
+    el("dd", {}, box, `${r.pct_of_median_per_degree.toFixed(2)}% of typical demand for each degree. ${stability(r)}`);
+  };
+  const stability = (r) => {
+    const out = r.leave_one_month_out;
+    if (!out) return "It could not be refitted with any one month left out.";
+    const failed = r.refits_not_possible ? ` In ${r.refits_not_possible} of those refits there was too little such weather left to measure it.` : "";
+    return `Between ${mw(out[0])} and ${mw(out[1])} MW when any one month is left out.${failed}`;
   };
   say(a.heating, "cold", "Each degree a day ran colder than 18 °C added ", " to average demand. ");
   say(a.cooling, "hot", "Each degree warmer added ", ".");

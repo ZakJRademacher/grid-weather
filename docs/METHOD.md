@@ -140,7 +140,7 @@ of an area's population represented, the average describes the wrong place.
 
 Each cleaning run writes `clean_report.json`. For both sources the counts must add up:
 
-- weather: readings in = rejected for quality + used + not used; observed + filled + missing = hours expected.
+- weather: readings in = rejected for quality + rejected as out of range + used + not used; observed + filled + missing = hours expected.
 - demand: rows in = rows outside the period + duplicates collapsed + rows kept; kept + missing = respondents x hours.
 
 The cleaning stops with an error if they do not.
@@ -224,3 +224,46 @@ month, and the lowest and highest slope are reported with whether the sign ever 
 - Rooftop solar lowers measured demand on hot sunny days, which understates cooling.
 - A straight line each side of 18 C understates extreme cold and heat.
 - These are associations in one year of history, not forecasts.
+
+## Changes after an outside review (2026-12-22)
+
+A full review of the code and this document, made after the results below existed, found
+the following. Each is stated with what it changed.
+
+**Amendment (fourth). Made AFTER seeing results.** Seven readings in 2025 carried a quality
+code that passed but a temperature no place on Earth has recorded: 399, 278, 200, 163, 91,
+82 and 58 C. The largest pulled one area's hourly average to 294 C. A reading is now also
+rejected, and counted as `rejected_range`, if it is below -90 C or above 57 C. The bounds
+are the world records (-89.2 and 56.7 C) rounded outward; they were not chosen by looking
+at which readings they would catch. A wrong reading inside that range, such as 45 C on a
+winter night, still passes. RESULTS.md shows the figures before and after.
+
+**What an hour is.** EIA stamps each hour by its end: form EIA-930 asks for "hourly
+integrated values in megawatts by hour ending time", in UTC. I had treated the stamp as an
+hour without saying which end. The stamps are kept exactly as published, and every table
+and chart uses them, so:
+
+- the hour stamped 08:00 is the energy used from 07:00 to 08:00 UTC, set against the
+  temperature reported nearest 08:00;
+- an analysis day (stamps 08:00 to 07:00) is the energy used from 07:00 UTC to 07:00 UTC,
+  which is between 11 p.m. and 3 a.m. local time across the lower 48, not "midnight to
+  4 a.m." as written above;
+- "2025" is the 8,760 hours ending from 2025-01-01 00:00 to 2025-12-31 23:00 UTC, so it
+  starts and ends one hour before the calendar year does.
+
+No figure changes. Shifting the stamps to hour starts would move every day boundary by one
+hour and was not done.
+
+**Not written blind, and smaller.**
+
+- The check promised under "Why 3 hours" had not been run. It now is: the fit is repeated
+  leaving out every hour whose temperature leans on a filled reading (`no_filling`).
+- The same demand written two ways ("10" and "10.0") was treated as a conflict. Values are
+  now compared as numbers. No such pair occurs in the 2025 data.
+- A leave-one-month-out refit that cannot be made, because the month left out held all the
+  cold or all the heat, used to be skipped without a word. The count is now reported.
+- The hold-out is not fully sealed: the 0.2 to 5 times range for usable demand uses the
+  area's median over the whole year, held-out days included. A median of some 8,700 hours
+  barely moves with 84 days removed, but the held-out days are not untouched.
+- A failed request now reports only its status code, and a response that repeated the API
+  key would be refused before being stored. EIA's responses do not repeat it.

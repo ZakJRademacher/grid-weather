@@ -148,6 +148,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=Path("data/raw/noaa"))
     p.add_argument("--station-list", action="store_true", help="also store NOAA's station list")
     args = p.parse_args(argv)
+    if (args.start + timedelta(days=args.days - 1)).year != args.start.year:
+        # Station files are per calendar year and only the start year's is fetched.
+        raise SystemExit("the period must sit inside one calendar year")
     if args.station_list:
         print(f"Station list stored in {fetch_station_list(args.out)}")
     run = fetch_observations(args.stations, args.start.year, args.out)

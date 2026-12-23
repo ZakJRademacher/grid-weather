@@ -42,6 +42,30 @@ the next nearest. Three stations were replaced. What moved:
 
 The third replaced station serves a city in an area that did not report in 2025.
 
+## A second change made after seeing results
+
+A review on 2026-12-22 found seven station readings that had passed NOAA's quality flags
+with impossible temperatures (399, 278, 200, 163, 91, 82 and 58 C). Readings outside the
+world records, -90 to 57 C, are now rejected (METHOD.md, fourth amendment). What moved:
+
+| Area | Before | After |
+|---|---|---|
+| SRP | heating 72.1, cooling 132.9 | heating 80.8, cooling 141.4 |
+| SC | heating 98.8, cooling 137.3 | heating 99.0, cooling 138.2 |
+| TEPC | heating 33.3, cooling 54.5 | heating 33.4, cooling 54.6 |
+| PSCO | heating 48.1, cooling 168.5 | heating 48.1, cooling 168.3 |
+| Every other area | | unchanged |
+| Every figure in the summary above | | unchanged |
+
+The same review found the check on gap filling promised in the method had never been run.
+Run now, leaving out every hour whose temperature leans on a filled reading: the 101
+measured responses move by a median of 0.4% and at most 3.9%. The one response already
+marked as not distinguishable (WALC heating, 0.4 MW per C) moves to 0.5.
+
+## What an hour is
+
+EIA stamps each hour by its end, in UTC, and the stamps are used as published. "2025" here
+is the 8,760 hours ending from 2025-01-01 00:00 to 2025-12-31 23:00 UTC.
 ## Every area
 
 Range = lowest and highest slope when the fit is repeated leaving out one month at a time.
@@ -82,19 +106,19 @@ It is a stability check, not a confidence interval.
 | PGE | 364 | 2635 | 43.3 | 1.64 | 37.4 to 48.5 | 107.8 | 4.09 | 102.3 to 112.1 | 75.4 / 137.6 |
 | PJM | 353 | 93264 | 1457.4 | 1.56 | 1335.7 to 1516.7 | 3900.7 | 4.18 | 3711.9 to 3971.1 | 3595.6 / 5846.9 |
 | PNM | 361 | 1619 | 19.4 | 1.20 | 18.1 to 20.7 | 49.3 | 3.04 | 47.4 to 50.8 | 42.2 / 67.5 |
-| PSCO | 344 | 5009 | 48.1 | 0.96 | 45.7 to 51.5 | 168.5 | 3.36 | 145.7 to 175.5 | 192.3 / 251.9 |
+| PSCO | 344 | 5009 | 48.1 | 0.96 | 45.7 to 51.5 | 168.3 | 3.36 | 145.4 to 175.2 | 192.1 / 251.9 |
 | PSEI | 364 | 2753 | 85.9 | 3.12 | 77.6 to 87.5 | 110.6 | 4.02 | 105.3 to 118.3 | 76.6 / 167.2 |
-| SC | 346 | 2983 | 98.8 | 3.31 | 94.7 to 101.7 | 137.3 | 4.60 | 130.1 to 145.2 | 126.6 / 290.1 |
+| SC | 346 | 2983 | 99.0 | 3.32 | 94.9 to 101.8 | 138.2 | 4.63 | 131.3 to 146.4 | 125.3 / 290.1 |
 | SCEG | 357 | 2696 | 93.3 | 3.46 | 89.1 to 96.8 | 144.8 | 5.37 | 139.1 to 150.2 | 111.1 / 266.8 |
 | SCL | 364 | 1059 | 27.6 | 2.60 | 23.7 to 29.3 | 35.1 | 3.31 | 33.5 to 36.9 | 27.6 / 57.2 |
 | SEC | 361 | 213 | 16.9 | 7.95 | 15.7 to 17.8 | 15.8 | 7.43 | 14.8 to 16.4 | 18.4 / 26.9 |
 | SOCO | 363 | 25982 | 737.8 | 2.84 | 658.0 to 781.1 | 1274.9 | 4.91 | 1214.6 to 1308.7 | 907.4 / 2292.5 |
 | SPA | 350 | 21 | 0.4 | 1.67 | 0.3 to 0.4 | 0.9 | 4.22 | 0.8 to 1.0 | 2.7 / 2.9 |
-| SRP | 359 | 3670 | 72.1 | 1.97 | 67.7 to 77.6 | 132.9 | 3.62 | 127.5 to 137.2 | 160.0 / 292.9 |
+| SRP | 359 | 3670 | 80.8 | 2.20 | 76.6 to 86.3 | 141.4 | 3.85 | 136.5 to 146.0 | 140.2 / 292.9 |
 | SWPP | 360 | 33138 | 433.0 | 1.31 | 385.5 to 450.6 | 1161.6 | 3.51 | 1135.3 to 1191.5 | 1418.9 / 2646.6 |
 | TAL | 363 | 309 | 11.4 | 3.68 | 8.4 to 12.3 | 18.5 | 5.98 | 16.8 to 18.9 | 15.3 / 29.2 |
 | TEC | 364 | 2394 | 107.6 | 4.49 | 82.5 to 113.2 | 134.5 | 5.62 | 128.4 to 138.5 | 82.3 / 170.5 |
-| TEPC | 356 | 1527 | 33.3 | 2.18 | 31.5 to 36.2 | 54.5 | 3.57 | 51.9 to 55.5 | 48.7 / 110.1 |
+| TEPC | 356 | 1527 | 33.4 | 2.19 | 31.6 to 36.2 | 54.6 | 3.58 | 52.1 to 55.8 | 48.4 / 110.1 |
 | TIDC | 357 | 303 | 3.0 | 1.00 | 2.5 to 3.4 | 13.2 | 4.36 | 12.7 to 13.5 | 10.8 / 16.3 |
 | TPWR | 360 | 503 | 18.4 | 3.66 | 17.2 to 18.8 | 22.6 | 4.49 | 21.7 to 25.3 | 16.7 / 35.3 |
 | TVA | 364 | 18520 | 504.9 | 2.73 | 486.2 to 523.9 | 841.7 | 4.54 | 816.2 to 864.9 | 719.4 / 1986.9 |

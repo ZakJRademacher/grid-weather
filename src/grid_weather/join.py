@@ -191,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
             "stations_rejected_for_gaps": dict(sorted(rejected.items())),
         },
         "weather_totals": {k: sum(v[k] for v in t_report.values())
-                           for k in ("readings", "rejected_quality", "hours_observed", "hours_filled", "hours_missing")},
+                           for k in ("readings", "rejected_quality", "rejected_range", "hours_observed", "hours_filled", "hours_missing")},
         "weather": t_report,
         "demand": d_report,
         "demand_reconciliation": clean.reconcile_demand(demand),

@@ -234,3 +234,33 @@ def test_sensitivity_fits_obey_the_same_measured_or_not_rules():
         d["heat"] = 0.0
     assert checked_fit(days) == {"heating": pytest.approx(fit(days)["heating"]), "cooling": None}
     assert checked_fit(days[:200]) == {"heating": None, "cooling": None}  # too few days for anything
+
+
+# --- added after an outside review ---
+
+def test_the_no_filling_rerun_leaves_out_hours_that_lean_on_a_filled_reading():
+    rows = day_hours(date(2025, 3, 3)) + day_hours(date(2025, 3, 4))
+    for r in rows[24:29]:
+        r["weight_filled"] = 0.3
+    days, report = daily(rows)
+    assert len(days) == 2 and "temperature_filled" not in report["X"]["excluded"]
+    days, report = daily(rows, use_filled=False)
+    assert [d["day"] for d in days] == ["2025-03-03"]  # 19 usable hours left on the 4th
+    assert report["X"]["excluded"]["temperature_filled"] == 5
+
+
+def test_a_monthly_refit_that_cannot_be_made_is_counted_not_hidden():
+    # Cold only in January: leaving January out leaves no cold to fit a heating response to.
+    rng = random.Random(3)
+    days = []
+    for n in range(364):
+        day = date(2025, 1, 1) + timedelta(days=n)
+        cold = rng.uniform(2.0, 12.0) if day.month == 1 else 0.0
+        heat = 0.0 if day.month == 1 else rng.uniform(0.0, 8.0)
+        days.append({"respondent": "X", "day": day.isoformat(), "month": day.month, "weekday": day.weekday(),
+                     "demand_mw": 1000.0 + 5.0 * cold + 9.0 * heat, "cold": cold, "heat": heat, "hours": 24})
+    h = measure(days, 1000.0)["heating"]
+    assert h["mw_per_degree"] == pytest.approx(5.0)
+    assert h["refits_not_possible"] == 1
+    assert h["leave_one_month_out"] == [pytest.approx(5.0), pytest.approx(5.0)]
+    assert measure(days, 1000.0)["cooling"]["refits_not_possible"] == 0

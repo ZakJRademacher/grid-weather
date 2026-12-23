@@ -22,7 +22,12 @@ HOUR = "%Y-%m-%dT%H"
 
 
 def window(start: date, days: int) -> tuple[str, str]:
-    """First and last UTC hour of the period, in the API's format. The end is inclusive."""
+    """First and last UTC hour stamp of the period, in the API's format. The end is inclusive.
+
+    EIA stamps each hour by its end (form EIA-930: "hourly integrated values ... by hour
+    ending time"), so the stamp 2025-01-01T00 holds the energy used from 23:00 to 00:00.
+    The stamps are kept as published and never shifted.
+    """
     first = datetime(start.year, start.month, start.day)
     last = first + timedelta(days=days) - timedelta(hours=1)
     return first.strftime(HOUR), last.strftime(HOUR)
@@ -72,6 +77,10 @@ def fetch_demand(
                 raise IngestError(f"unexpected answer from the API at offset {offset}") from None
             if not rows:
                 break
+            if api_key.encode() in body:
+                # EIA does not repeat the key in its answers. If that ever changes, stop
+                # before it is written to disk.
+                raise IngestError("the API's answer contains the key; nothing was stored")
             w.add(f"page-{len(w.entries):04d}.json", body, rows=len(rows), offset=offset)
             offset += len(rows)
         if offset != total:

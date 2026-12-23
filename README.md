@@ -35,7 +35,8 @@ NOAA files ► raw files ─┘
 1. **Ingest.** Hourly demand comes from the EIA open data API; station observations come
    from NOAA's GHCNh files. Every response is stored byte for byte with a SHA-256
    fingerprint, and a fetch either completes or leaves nothing behind.
-2. **Clean.** Readings are aligned to UTC hours. Weather gaps of up to three hours are
+2. **Clean.** Readings are aligned to UTC hours, stamped by the hour's end as EIA publishes them.
+   Temperatures no place on Earth has recorded are rejected. Weather gaps of up to three hours are
    filled and marked; demand is never filled. Every gap, duplicate and rejected reading is
    counted.
 3. **Join.** Each operator is represented by up to five of its largest cities. Each city
@@ -50,8 +51,8 @@ NOAA files ► raw files ─┘
 ## How it checks itself
 
 - **Rules before results.** Each rule in [METHOD.md](docs/METHOD.md) was written and
-  committed before the data it governs was looked at. The one exception is labelled as such,
-  and [RESULTS.md](docs/RESULTS.md) shows the figures before and after it.
+  committed before the data it governs was looked at. The two exceptions are labelled as
+  such, and [RESULTS.md](docs/RESULTS.md) shows the figures before and after each.
 - **Totals reconciled three ways.** EIA's national figure, the sum of its regions and the
   sum of the operators are compared hour by hour. For 2025 the regions match to within 69 MWh
   in 4.28 billion; the operators run 0.045% high, which is reported, not adjusted.
