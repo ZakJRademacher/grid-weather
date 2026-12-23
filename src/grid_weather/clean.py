@@ -233,6 +233,11 @@ EXTRA_TABLES = {
 }
 
 
+def _sql_path(path: Path) -> str:
+    """A path for a COPY statement, which cannot take it as a parameter."""
+    return path.as_posix().replace("'", "''")
+
+
 def _bulk_insert(con, table: str, rows: list[dict], tmp: Path) -> None:
     """Load rows into a table in one pass, through a scratch file that is removed afterwards.
 
@@ -280,12 +285,12 @@ def write_processed(out_root: Path, temperatures: list[dict], demand: list[dict]
         )
         _bulk_insert(con, "t", temperatures, tmp)
         _bulk_insert(con, "d", demand, tmp)
-        con.execute(f"copy (select * from t order by station, hour) to '{(tmp / 'temperature_hourly.parquet').as_posix()}' (format parquet)")
-        con.execute(f"copy (select * from d order by respondent, hour) to '{(tmp / 'demand_hourly.parquet').as_posix()}' (format parquet)")
+        con.execute(f"copy (select * from t order by station, hour) to '{_sql_path(tmp / 'temperature_hourly.parquet')}' (format parquet)")
+        con.execute(f"copy (select * from d order by respondent, hour) to '{_sql_path(tmp / 'demand_hourly.parquet')}' (format parquet)")
         for table, rows in (extra or {}).items():
             con.execute(f"create table {table}({EXTRA_TABLES[table]})")
             _bulk_insert(con, table, rows, tmp)
-            con.execute(f"copy {table} to '{(tmp / (table + '.parquet')).as_posix()}' (format parquet)")
+            con.execute(f"copy {table} to '{_sql_path(tmp / (table + '.parquet'))}' (format parquet)")
         con.close()
         (tmp / "clean_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         final = out_root / name
@@ -304,35 +309,3 @@ def _latest(root: Path, prefix: str, want: dict) -> Path:
         if all(manifest.get(k) == v for k, v in want.items()):
             return run
     raise IngestError(f"no stored fetch under {root} matches {want}")
-
-
-def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Clean the latest stored fetches into hourly tables.")
-    p.add_argument("--start", required=True, type=date.fromisoformat)
-    p.add_argument("--days", type=int, default=7)
-    p.add_argument("--raw", type=Path, default=Path("data/raw"))
-    p.add_argument("--out", type=Path, default=Path("data/processed"))
-    args = p.parse_args(argv)
-    start_s, end_s = eia.window(args.start, args.days)
-    eia_run = _latest(args.raw / "eia", "demand_", {"start": start_s, "end": end_s})
-    noaa_run = _latest(args.raw / "noaa", "observations_", {"year": args.start.year})
-    stations = json.loads((noaa_run / "manifest.json").read_text(encoding="utf-8"))["stations_requested"]
-    temps, t_report = clean_temperatures(
-        noaa.load_temperatures(noaa_run, args.start, args.days, pad_hours=PAD_HOURS), stations, args.start, args.days
-    )
-    demand, d_report = clean_demand(eia.load_run(eia_run), args.start, args.days)
-    report = {
-        "period": {"start": start_s, "end": end_s, "timezone": "UTC"},
-        "sources": {"eia": eia_run.name, "noaa": noaa_run.name},
-        "weather": t_report,
-        "demand": d_report,
-        "demand_reconciliation": reconcile_demand(demand),
-    }
-    out = write_processed(args.out, temps, demand, report, name=f"{args.start.isoformat()}_{args.days}d")
-    print(f"Written to {out}")
-    print(json.dumps(report, indent=2))
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

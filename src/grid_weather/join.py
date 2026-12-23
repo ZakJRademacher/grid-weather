@@ -9,7 +9,7 @@ import argparse
 import json
 import sys
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from . import clean, eia, mapping, noaa
@@ -126,13 +126,17 @@ def _station_files(noaa_root: Path, stations: list[str], year: int, reuse: bool)
                     no_file.discard(s)
     need = [s for s in stations if s not in where and s not in no_file]
     if need:
-        run = noaa.fetch_observations(need, year, noaa_root)
-        missing = set(json.loads((run / "manifest.json").read_text(encoding="utf-8"))["stations_missing"])
-        for s in need:
-            if s in missing:
-                no_file.add(s)
-            else:
-                where[s] = run
+        try:
+            run = noaa.fetch_observations(need, year, noaa_root)
+        except noaa.NoStationFiles:
+            no_file.update(need)  # nothing to store, so nothing was written
+        else:
+            missing = set(json.loads((run / "manifest.json").read_text(encoding="utf-8"))["stations_missing"])
+            for s in need:
+                if s in missing:
+                    no_file.add(s)
+                else:
+                    where[s] = run
     return {s: where[s] for s in stations if s in where}, sorted(s for s in stations if s in no_file)
 
 
@@ -146,6 +150,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--reuse-weather", action="store_true", help="use the latest stored station files if they cover the map")
     args = p.parse_args(argv)
 
+    last_day = args.start + timedelta(days=args.days - 1)
+    if last_day.year != args.start.year:
+        # Station files are per calendar year and only the start year's are loaded.
+        raise SystemExit("the period must sit inside one calendar year")
     reference_run = mapping.latest_reference(args.raw / "reference")
     start_s, end_s = eia.window(args.start, args.days)
     eia_run = clean._latest(args.raw / "eia", "demand_", {"start": start_s, "end": end_s})

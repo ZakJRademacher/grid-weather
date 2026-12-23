@@ -17,6 +17,10 @@ import duckdb
 
 from .rawstore import Get, IngestError, NotFound, RawWriter, http_get, read_verified
 
+
+class NoStationFiles(IngestError):
+    """NOAA has no file for any of the stations asked for."""
+
 BASE = "https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/"
 STATION_LIST_URL = BASE + "doc/ghcnh-station-list.csv"
 SOURCE = "NOAA National Centers for Environmental Information, Global Historical Climatology Network hourly (GHCNh)"
@@ -70,7 +74,7 @@ def fetch_observations(
                 raise IngestError(f"station {s}: the answer is not a parquet file")
             w.add(f"GHCNh_{s}_{year}.parquet", body, station=s, url=url)
         if not w.entries:
-            raise IngestError(f"no station had a file for {year}")
+            raise NoStationFiles(f"no station had a file for {year}")
         return w.commit(
             f"observations_{year}_{stamp}",
             {

@@ -143,7 +143,7 @@ def fit(days: list[dict], by_month: bool = True) -> dict:
 def placebo(days: list[dict], runs: int = PLACEBO_RUNS, seed: int = PLACEBO_SEED) -> dict:
     """The range of slopes found when weather is shuffled among same-weekday days of a month.
 
-    Returns the middle 95% of the shuffled slopes for each response, or None.
+    Returns the lowest and highest shuffled slope for each response, or None.
     """
     rng = random.Random(seed)
     cells = [sorted(cell, key=lambda d: d["day"]) for _, cell in sorted(_cells(days, True).items())]
@@ -158,15 +158,7 @@ def placebo(days: list[dict], runs: int = PLACEBO_RUNS, seed: int = PLACEBO_SEED
         for k in found:
             if s[k] is not None:
                 found[k].append(s[k])
-    out = {}
-    cut = int(0.025 * runs)
-    for k, values in found.items():
-        if len(values) < runs:
-            out[k] = None
-        else:
-            values.sort()
-            out[k] = [values[cut], values[runs - 1 - cut]]
-    return out
+    return {k: [min(v), max(v)] if len(v) == runs else None for k, v in found.items()}
 
 
 def holdout(days: list[dict]) -> dict:
@@ -201,6 +193,22 @@ def holdout(days: list[dict]) -> dict:
     }
 
 
+def enough_weather(days: list[dict], degree: str) -> tuple[bool, int, float]:
+    """Whether a year has enough cold (or heat) to measure a response to it, with the counts."""
+    with_degree = sum(1 for d in days if d[degree] >= 1.0)
+    degree_days = sum(d[degree] for d in days)
+    return with_degree >= MIN_SLOPE_DAYS and degree_days >= MIN_DEGREE_DAYS, with_degree, degree_days
+
+
+def checked_fit(days: list[dict], by_month: bool = True) -> dict:
+    """fit(), with a response set to None where the measured-or-not rules would not report it."""
+    if len(days) < MIN_DAYS:
+        return {"heating": None, "cooling": None}
+    slopes = fit(days, by_month)
+    return {name: slopes[name] if enough_weather(days, degree)[0] else None
+            for name, degree in (("heating", "cold"), ("cooling", "heat"))}
+
+
 def measure(days: list[dict], median_demand_mw: float | None) -> dict:
     """Everything reported for one area: both responses, how stable they are, and the checks."""
     if len(days) < MIN_DAYS:
@@ -211,11 +219,10 @@ def measure(days: list[dict], median_demand_mw: float | None) -> dict:
     without = [fit([d for d in days if d["month"] != m]) for m in months]
     out = {"status": "measured", "days": len(days), "median_demand_mw": median_demand_mw}
     for name, degree in (("heating", "cold"), ("cooling", "heat")):
-        with_degree = sum(1 for d in days if d[degree] >= 1.0)
-        degree_days = sum(d[degree] for d in days)
+        enough, with_degree, degree_days = enough_weather(days, degree)
         res = {"days_with_degree": with_degree, "degree_days": round(degree_days, 1)}
         b = slopes[name]
-        if b is None or with_degree < MIN_SLOPE_DAYS or degree_days < MIN_DEGREE_DAYS:
+        if b is None or not enough:
             res["status"] = "not_measured"
         else:
             others = [w[name] for w in without if w[name] is not None]
@@ -231,7 +238,7 @@ def measure(days: list[dict], median_demand_mw: float | None) -> dict:
             res["status"] = "measured" if res["distinguishable"] else "not_distinguishable"
         out[name] = res
     out["holdout"] = holdout(days)
-    out["weekday_only"] = fit(days, by_month=False)
+    out["weekday_only"] = checked_fit(days, by_month=False)
     return out
 
 
@@ -255,7 +262,7 @@ def analyse(rows: list[dict]) -> dict:
         if m["status"] == "measured":
             m["sensitivity"] = {"weekday_only": m.pop("weekday_only")}
             for label, alt in variants.items():
-                m["sensitivity"][label] = fit(alt.get(area, []))
+                m["sensitivity"][label] = checked_fit(alt.get(area, []))
         areas[area] = m
     return {
         "rules": {

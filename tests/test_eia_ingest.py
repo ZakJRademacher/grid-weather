@@ -161,3 +161,32 @@ def test_summary_counts_gaps_duplicates_and_empty_values_without_fixing_them(tmp
     assert len(loaded) == 504  # nothing dropped, nothing filled
     s = summarise(loaded, START, 7)
     assert (s["missing_respondent_hours"], s["duplicate_rows"], s["empty_values"]) == (1, 1, 1)
+
+
+def test_a_failed_request_never_repeats_the_address_which_holds_the_key(monkeypatch):
+    from urllib.error import HTTPError, URLError
+
+    from grid_weather import rawstore
+
+    address = f"https://api.example/v2/data?api_key={KEY}"
+    for failure in (HTTPError(address, 403, "Forbidden", None, None),
+                    URLError("timed out"), ValueError(f"unknown url type: {address}")):
+        def boom(request, timeout, failure=failure):
+            raise failure
+        monkeypatch.setattr(rawstore, "urlopen", boom)
+        with pytest.raises(IngestError) as e:
+            rawstore.http_get(address)
+        assert KEY not in str(e.value)
+        assert e.value.__cause__ is None and e.value.__suppress_context__
+
+
+def test_the_key_travels_only_as_the_api_key_parameter(tmp_path):
+    fake = FakeEia(make_rows())
+    seen = []
+
+    def get(url):
+        seen.append(url)
+        return fake(url)
+
+    fetch_demand(START, 7, KEY, tmp_path, get=get, now=NOW)
+    assert seen and all(u.startswith("https://api.eia.gov/") and u.count(KEY) == 1 and f"api_key={KEY}" in u for u in seen)

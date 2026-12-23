@@ -277,6 +277,7 @@ async function show(id) {
   history.replaceState(null, "", `#${state.area.id}`);
   const daily = await get(`api/areas/${state.area.id}/daily.json`);
   if (daily.id !== state.area.id) return;
+  if (!daily.days.length) throw new Error("This period has no full day to draw");
   state.daily = daily;
   state.week = null;
   describe();

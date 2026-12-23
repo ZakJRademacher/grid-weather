@@ -113,3 +113,17 @@ def test_wsgi_wrapper_answers_get_only(api):
     assert seen["headers"]["Content-Length"] == str(len(body))
     b"".join(app({"REQUEST_METHOD": "POST", "PATH_INFO": "/api/meta.json"}, start))
     assert seen["status"].startswith("405")
+
+
+def test_an_area_id_that_could_be_a_path_is_refused(tmp_path):
+    (tmp_path / "index.html").write_text("x", encoding="utf-8")
+    data = [dict(r, respondent="../X") for r in rows() if r["respondent"] == "X"]
+    with pytest.raises(ValueError, match="area id"):
+        Api(data, {"areas": {}, "rules": {}}, {}, tmp_path, source={"start": "2025-03-03", "days": 4})
+
+
+def test_export_writes_the_same_answers_as_files(api, tmp_path):
+    out = tmp_path / "site"
+    assert api.export(out) == 6 + 2  # meta, areas, two areas x daily and hourly; index.html and app.js
+    assert json.loads((out / "api" / "areas" / "X" / "daily.json").read_bytes()) == get(api, "/api/areas/X/daily.json")[1]
+    assert (out / "index.html").exists()

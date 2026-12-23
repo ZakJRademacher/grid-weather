@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -30,6 +31,7 @@ MIN_HOURS = analyse.MIN_HOURS_PER_DAY
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
 JSON = "application/json; charset=utf-8"
+AREA_ID = re.compile(r"^[A-Z0-9]{1,12}$")
 
 
 def _mean(values: list[float], digits: int) -> float | None:
@@ -52,6 +54,8 @@ class Api:
 
         areas = []
         for area in sorted(by_area):
+            if not AREA_ID.match(area):
+                raise ValueError(f"not a usable area id: {area!r}")  # ids become paths
             hours = sorted(by_area[area], key=lambda r: r["hour"])
             self._put(f"/api/areas/{area}/hourly.json", self._hourly(area, hours))
             self._put(f"/api/areas/{area}/daily.json", self._daily(area, hours, used[area]))

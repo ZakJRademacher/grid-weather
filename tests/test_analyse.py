@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from grid_weather.analyse import daily, fit, holdout, measure, placebo
+from grid_weather.analyse import checked_fit, daily, fit, holdout, measure, placebo
 
 
 def hour_row(when, demand=100.0, temp=18.0, respondent="X", demand_status="observed",
@@ -209,3 +209,28 @@ def test_holdout_predicts_days_it_never_saw():
     assert h["days"] == 12 * 7  # days 15 to 21 of twelve months
     assert h["mae_model"] == pytest.approx(0.0, abs=1e-9)
     assert h["mae_calendar"] > 5
+
+
+def test_leave_one_month_out_shows_a_response_that_depends_on_one_month():
+    # Cold adds 2 MW per degree all year, except 6 in January.
+    days = year(lambda d, c, h, r: 1000 + (6 if d.month == 1 else 2) * c + 3 * h)
+    h = measure(days, median_demand_mw=1000.0)["heating"]
+    lo, hi = h["leave_one_month_out"]
+    assert lo == pytest.approx(2.0)          # with January left out, every month agrees on 2
+    assert 2.0 < h["mw_per_degree"] < 6.0    # all twelve months together sit in between
+    assert hi > h["mw_per_degree"]           # dropping an ordinary winter month leans further on January
+
+
+def test_the_placebo_range_is_the_whole_spread_of_the_shuffles():
+    days = year(lambda d, c, h, r: 1000 + 2 * c + r.uniform(-5, 5))
+    few, many = placebo(days, runs=20, seed=3), placebo(days, runs=200, seed=3)
+    # The first 20 shuffles are among the 200, so the wider run can only match or exceed them.
+    assert many["heating"][0] <= few["heating"][0] and many["heating"][1] >= few["heating"][1]
+
+
+def test_sensitivity_fits_obey_the_same_measured_or_not_rules():
+    days = year(lambda d, c, h, r: 1000 + 2 * c + 3 * h)
+    for d in days:
+        d["heat"] = 0.0
+    assert checked_fit(days) == {"heating": pytest.approx(fit(days)["heating"]), "cooling": None}
+    assert checked_fit(days[:200]) == {"heating": None, "cooling": None}  # too few days for anything

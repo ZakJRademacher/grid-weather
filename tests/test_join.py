@@ -206,15 +206,35 @@ def test_join_keeps_every_authority_hour_once_and_loses_no_demand():
 
 
 def test_a_rejected_station_is_never_matched_and_the_city_moves_to_the_next_nearest():
-    before = build_station_map(CITIES, *reference())
-    after = build_station_map(CITIES, *reference(), exclude={"USW00000003"})
+    # A second airport 0.4 degrees north of Bigtown: 44.48 km, farther than BIGTOWN INTL's 22.24.
+    places, points, _, _ = reference()
+    stations = parse_stations(STATIONS_CSV + b"USW00000006,30.40,-95.0,10.0,TX,BIGTOWN REGIONAL,,,,KDDD,US\n")
+    active = parse_active(INVENTORY + b"USW00000006 2025    700   700   700   700   700   700   700   700   700   700   700   700\n", 2025)
+    before = build_station_map(CITIES, places, points, stations, active)
+    after = build_station_map(CITIES, places, points, stations, active, exclude={"USW00000003"})
     assert before[0]["station"] == "USW00000003"
+    assert (after[0]["station"], after[0]["station_name"]) == ("USW00000006", "BIGTOWN REGIONAL")
+    assert after[0]["distance_km"] == pytest.approx(44.48, abs=0.01)
     assert all(r["station"] != "USW00000003" for r in after)
-    if after[0]["station"]:
-        assert after[0]["distance_km"] > before[0]["distance_km"]
+    # With nothing else in reach, the city is left unmatched and carries no weight.
+    alone = build_station_map(CITIES, *reference(), exclude={"USW00000003"})
+    assert (alone[0]["station"], alone[0]["weight"]) == (None, 0.0)
 
 
 def test_a_station_missing_temperature_for_over_five_percent_of_hours_is_rejected():
     from grid_weather.join import gappy_stations
     report = {"A": {"hours_missing": 438}, "B": {"hours_missing": 439}, "C": {"hours_missing": 0}}
     assert gappy_stations(report, 8760) == {"B": 439}  # 5% of 8,760 is exactly 438
+
+
+def test_stations_noaa_has_no_file_for_are_recorded_not_fatal(tmp_path, monkeypatch):
+    from grid_weather import noaa
+    from grid_weather.join import _station_files
+    from grid_weather.rawstore import NotFound
+
+    def nothing(url):
+        raise NotFound("not found")
+
+    monkeypatch.setattr(noaa.fetch_observations, "__defaults__", (nothing, None))
+    where, missing = _station_files(tmp_path, ["USW00000003"], 2025, reuse=False)
+    assert where == {} and missing == ["USW00000003"]

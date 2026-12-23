@@ -75,7 +75,10 @@ their biggest population centres, not by their whole footprint.
 1. A city's position is the Census Bureau's internal point for the place (2020 gazetteer).
 2. A station is eligible if it is in the United States list, has an airport (ICAO) code,
    and recorded at least 600 observations in **every** month of 2025 in NOAA's inventory.
-   That is about 80% of the hours in a month, measured on a year outside the one analysed.
+   That is about 80% of the hours in a month. When this was written the period analysed was
+   a week of December 2026, so 2025 lay outside it. For the 2025 results the inventory year
+   and the analysis year are the same: stations are chosen on how fully they reported
+   weather that year, never on demand.
 3. The city gets the nearest eligible station, by great-circle distance, if it is within
    60 km. Otherwise the city has no station, carries no weight, and is reported.
 
