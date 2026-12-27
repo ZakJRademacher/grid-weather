@@ -4,6 +4,8 @@ site/ is written by `python -m grid_weather.serve --export site`. The raw and pr
 are not in git, so these checks use only what is committed.
 """
 import json
+import re
+import struct
 from pathlib import Path
 
 import pytest
@@ -20,7 +22,22 @@ def text(path: Path) -> str:
 
 def test_the_published_page_is_the_current_page():
     for f in WEB.iterdir():
-        assert text(SITE / f.name) == text(f), f"{f.name} differs: export the site again"
+        read = Path.read_bytes if f.suffix == ".png" else text
+        assert read(SITE / f.name) == read(f), f"{f.name} differs: export the site again"
+
+
+def test_a_shared_link_shows_a_title_and_a_picture_that_is_published():
+    page = text(SITE / "index.html")
+    tags = dict(re.findall(r'<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]+)">', page))
+    home = "https://zakjrademacher.github.io/grid-weather/"
+    assert tags["og:url"] == home
+    assert tags["og:title"] and tags["og:description"] and tags["og:image:alt"]
+    assert tags["twitter:card"] == "summary_large_image"
+    assert tags["og:image"].startswith(home)  # link previews need the full address
+    picture = (SITE / tags["og:image"].removeprefix(home)).read_bytes()
+    assert picture[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10])
+    size = struct.unpack(">II", picture[16:24])
+    assert size == (1200, 630) == (int(tags["og:image:width"]), int(tags["og:image:height"]))
 
 
 def test_every_listed_area_has_its_two_files_and_nothing_is_orphaned():

@@ -29,7 +29,8 @@ PROJECT = Path(__file__).resolve().parents[2]
 HOUR = "%Y-%m-%dT%H"
 MIN_HOURS = analyse.MIN_HOURS_PER_DAY
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
+         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+         ".png": "image/png"}
 JSON = "application/json; charset=utf-8"
 AREA_ID = re.compile(r"^[A-Z0-9]{1,12}$")
 
